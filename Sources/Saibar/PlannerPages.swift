@@ -16,7 +16,7 @@ enum PlannerStyle {
 }
 
 /// Page name on the left, a detail on the right.
-private struct PageTitle: View {
+struct PageTitle: View {
     let title: String
     let detail: String
 
@@ -74,12 +74,40 @@ private struct TypingField: ViewModifier {
 
 struct TasksPage: View {
     @Bindable var model: IslandModel
+    var showsTitle = true
+    var showsField = true
+    var showsList = true
+    var showsDone = true
     @FocusState private var focused: Bool
 
     var body: some View {
         let list = model.tasks
+        let shown = list.sorted.filter { showsDone || !$0.isDone }
         VStack(alignment: .leading, spacing: 8) {
-            PageTitle(title: "Tasks", detail: list.open.isEmpty ? (list.items.isEmpty ? "Nothing to do" : "All done") : "\(list.open.count) left")
+            if showsTitle {
+                PageTitle(title: "Tasks", detail: list.open.isEmpty ? (list.items.isEmpty ? "Nothing to do" : "All done") : "\(list.open.count) left")
+            }
+            if showsField { field }
+            if !showsList {
+                EmptyView()
+            } else if shown.isEmpty {
+                Text(list.items.isEmpty ? "Type a task and press Return.\nFinished tasks clear at midnight." : "All done.")
+                    .font(.system(size: 12)).foregroundStyle(PlannerStyle.faint)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(shown) { task in TaskRow(model: model, task: task) }
+                    }
+                }
+                .scrollIndicators(.never)
+                .modifier(FadeBottom())
+            }
+        }
+        .padding(.top, showsTitle ? 2 : 0)
+    }
+
+    private var field: some View {
             HStack(spacing: 8) {
                 Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).foregroundStyle(PlannerStyle.teal)
                 TextField("Add a task", text: $model.taskDraft)
@@ -101,26 +129,10 @@ struct TasksPage: View {
             .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? PlannerStyle.teal.opacity(0.7) : PlannerStyle.line))
             .contentShape(Rectangle())
             .onTapGesture { focused = true }
-
-            if list.items.isEmpty {
-                Text("Type a task and press Return.\nFinished tasks clear at midnight.")
-                    .font(.system(size: 12)).foregroundStyle(PlannerStyle.faint)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(list.sorted) { task in TaskRow(model: model, task: task) }
-                    }
-                }
-                .scrollIndicators(.never)
-                .modifier(FadeBottom())
-            }
-        }
-        .padding(.top, 2)
     }
 }
 
-private struct TaskRow: View {
+struct TaskRow: View {
     let model: IslandModel
     let task: TaskItem
 
@@ -169,16 +181,19 @@ private struct TaskRow: View {
 
 struct MeetingsPage: View {
     let model: IslandModel
+    var showsTitle = true
+    var showsJoin = true
+    var showsLater = true
 
     var body: some View {
         let monitor = model.meetings
         VStack(alignment: .leading, spacing: 8) {
-            PageTitle(title: "Meetings", detail: "From Calendar")
+            if showsTitle { PageTitle(title: "Meetings", detail: "From Calendar") }
             switch monitor.access {
             case .granted:
                 if let next = monitor.next(after: model.minute) {
-                    NextMeeting(model: model, meeting: next)
-                    later(after: next)
+                    NextMeeting(model: model, meeting: next, showsJoin: showsJoin)
+                    if showsLater { later(after: next) }
                 } else {
                     message("No meetings today or tomorrow.")
                 }
@@ -194,7 +209,7 @@ struct MeetingsPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .padding(.top, 2)
+        .padding(.top, showsTitle ? 2 : 0)
     }
 
     private func message(_ text: String) -> some View {
@@ -227,9 +242,10 @@ struct MeetingsPage: View {
     }
 }
 
-private struct NextMeeting: View {
+struct NextMeeting: View {
     let model: IslandModel
     let meeting: Meeting
+    var showsJoin = true
 
     var body: some View {
         let now = model.minute
@@ -245,7 +261,7 @@ private struct NextMeeting: View {
             }
             .lineLimit(1)
             Spacer(minLength: 6)
-            if let link = meeting.link {
+            if showsJoin, let link = meeting.link {
                 Button("Join") {
                     NSWorkspace.shared.open(link)
                     model.close()
@@ -273,7 +289,7 @@ private struct NextMeeting: View {
     }
 }
 
-private struct MeetingRow: View {
+struct MeetingRow: View {
     let meeting: Meeting
 
     var body: some View {
@@ -316,13 +332,33 @@ struct PillButton: ButtonStyle {
 
 struct NotesPage: View {
     @Bindable var model: IslandModel
+    var showsTitle = true
+    var showsField = true
+    var showsList = true
     @FocusState private var focused: Bool
     /// The note just deleted, for a few seconds, so it can come back.
     @State private var deleted: Note?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            PageTitle(title: "Notes", detail: model.settings.noteShortcut ? "⌃⌥N from anywhere" : "\(model.notes.notes.count) saved")
+            if showsTitle {
+                PageTitle(title: "Notes", detail: model.settings.noteShortcut ? "⌃⌥N from anywhere" : "\(model.notes.notes.count) saved")
+            }
+            if showsField { field }
+            if showsList { list }
+        }
+        .padding(.top, showsTitle ? 2 : 0)
+        .onChange(of: model.noteFocus) {
+            guard showsField else { return }
+            // Wait for the island to open before taking the cursor.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(120))
+                focused = true
+            }
+        }
+    }
+
+    private var field: some View {
             TextField("Write an idea…  ↩ to save, ⇧↩ for a new line", text: $model.noteDraft, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13))
@@ -343,7 +379,9 @@ struct NotesPage: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).stroke(focused ? PlannerStyle.teal.opacity(0.7) : PlannerStyle.line))
                 .contentShape(Rectangle())
                 .onTapGesture { focused = true }
+    }
 
+    @ViewBuilder private var list: some View {
             if let deleted {
                 UndoBar(text: "Note deleted") {
                     withAnimation(.snappy) { model.notes.restore(deleted) }
@@ -376,15 +414,6 @@ struct NotesPage: View {
                 .scrollIndicators(.never)
                 .modifier(FadeBottom())
             }
-        }
-        .padding(.top, 2)
-        .onChange(of: model.noteFocus) {
-            // Wait for the island to open before taking the cursor.
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(120))
-                focused = true
-            }
-        }
     }
 }
 

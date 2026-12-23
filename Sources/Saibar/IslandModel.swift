@@ -34,20 +34,51 @@ final class IslandModel {
     static let wingWidth: CGFloat = 40
     static let dropHeight: CGFloat = 24
     static let dotsHeight: CGFloat = 14
-    /// Height of the Tasks, Meetings and Notes pages.
-    static let plannerHeight: CGFloat = 168
     /// Height of the "up next" row on the first page.
     static let agendaHeight: CGFloat = 22
+    /// A row of the page grid, and the space between blocks.
+    static let rowHeight: CGFloat = 54
+    static let gap: CGFloat = 6
+    /// Width of the open island, and of a page inside it.
+    static let expandedWidth: CGFloat = 420
+    static let pageWidth: CGFloat = expandedWidth - 44
+
+    /// A page as the island shows it: the blocks with something to show.
+    struct ShownPage: Identifiable, Equatable {
+        let id: UUID
+        let name: String
+        let blocks: [Block]
+        let placements: [Placement]
+
+        init(id: UUID, name: String, blocks: [Block]) {
+            self.id = id
+            self.name = name
+            self.blocks = blocks
+            placements = IslandLayout.pack(blocks) ?? []
+        }
+
+        func contains(_ kind: BlockKind) -> Bool { blocks.contains { $0.kind == kind } }
+    }
+
+    /// The Notes page the shortcut opens when no page has a Notes block.
+    static let notesSheet = ShownPage(id: UUID(uuidString: "5A1BA400-0000-4000-8000-000000000001")!, name: "Notes",
+                                      blocks: [{ var block = Block(.notes, .full); block.id = UUID(uuidString: "5A1BA400-0000-4000-8000-000000000002")!; return block }()])
+    static let emptyPage = ShownPage(id: UUID(uuidString: "5A1BA400-0000-4000-8000-000000000003")!, name: "Island", blocks: [])
 
     var notch = NotchMetrics()
     var isExpanded = false {
         didSet {
-            // Whatever wants attention is on the first page.
-            if isExpanded && !oldValue && (timer.phase == .finished || (showsPet && agents.activity == .needsYou)) { lastPage = .now }
-            if isExpanded && !oldValue && activity == .meeting && pages.contains(.meetings) { lastPage = .meetings }
+            if isExpanded && !oldValue && !isPinned {
+                if settings.layout.opensOnFirst { lastPage = pages.first?.id }
+                // Open where whatever wants attention is.
+                if timer.phase == .finished { reveal(.timer) }
+                else if showsPet && agents.activity == .needsYou { if !reveal(.dana) { reveal(.sessions) } }
+                else if activity == .meeting { reveal(.meetings) }
+            }
             if !isExpanded {
                 isPinned = false
                 isTyping = false
+                showsNotesSheet = false
             }
         }
     }
@@ -60,7 +91,9 @@ final class IslandModel {
     var taskDraft = ""
     /// Bumped to put the cursor in the note field.
     private(set) var noteFocus = 0
-    private var lastPage = IslandPage.now
+    private var lastPage: UUID?
+    /// The shortcut asked for Notes and no page has them.
+    private var showsNotesSheet = false
     /// Shown for a few seconds in place of anything else.
     private(set) var alert: Activity?
 
@@ -233,7 +266,10 @@ final class IslandModel {
     func startNote() {
         guard settings.showNotes else { return }
         isPinned = true
-        lastPage = .notes
+        if !reveal(.notes) {
+            showsNotesSheet = true
+            lastPage = Self.notesSheet.id
+        }
         noteFocus += 1
     }
 
@@ -258,41 +294,76 @@ final class IslandModel {
         notch.isPhysical && !isExpanded && activity == nil
     }
 
+    /// Whether a kind of block has something to show, given what's turned on.
+    func isAvailable(_ kind: BlockKind) -> Bool {
+        switch kind {
+        case .dana: settings.showPet
+        case .limits, .sessions: settings.showPet && !watchedAgents.isEmpty
+        case .music: settings.showMusic
+        case .timer: settings.showTimer
+        case .battery: settings.showBattery && battery.level != nil
+        case .today: agenda != nil
+        case .meetings: settings.showMeetings
+        case .tasks: settings.showTasks
+        case .notes: settings.showNotes
+        case .clock, .prayer: settings.showClock
+        }
+    }
+
     /// Pages with something to show, in order.
-    var pages: [IslandPage] {
-        let hasRows = settings.showPet || settings.showMusic || settings.showTimer || agenda != nil
-        let watching: [IslandPage] = settings.showPet && !watchedAgents.isEmpty ? [.agents] : []
-        let planner: [IslandPage] = watching + (settings.showTasks ? [.tasks] : []) + (settings.showMeetings ? [.meetings] : []) + (settings.showNotes ? [.notes] : [])
-        let others = planner + (settings.showClock ? [.clock] : [])
-        return (hasRows || others.isEmpty ? [.now] : []) + others
+    var pages: [ShownPage] {
+        var list = settings.layout.pages.filter(\.isShown).compactMap { page -> ShownPage? in
+            let blocks = page.blocks.filter { isAvailable($0.kind) }
+            guard !blocks.isEmpty, IslandLayout.fits(blocks) else { return nil }
+            return ShownPage(id: page.id, name: page.name, blocks: blocks)
+        }
+        if showsNotesSheet && !list.contains(where: { $0.contains(.notes) }) { list.append(Self.notesSheet) }
+        return list.isEmpty ? [Self.emptyPage] : list
     }
 
     /// The open page, kept for next time.
-    var page: IslandPage { pages.contains(lastPage) ? lastPage : pages[0] }
+    var page: ShownPage {
+        let pages = pages
+        return pages.first { $0.id == lastPage } ?? pages[0]
+    }
 
-    func show(_ page: IslandPage) {
-        guard page != self.page else { return }
-        withAnimation(.snappy(duration: 0.3)) { lastPage = page }
+    func show(_ id: UUID) {
+        guard id != page.id else { return }
+        withAnimation(.snappy(duration: 0.3)) { lastPage = id }
+    }
+
+    /// Opens the page with a block of this kind, preferring the biggest one.
+    func show(_ kind: BlockKind) { reveal(kind) }
+
+    @discardableResult
+    private func reveal(_ kind: BlockKind) -> Bool {
+        let best = pages.compactMap { page in page.blocks.filter { $0.kind == kind }.map(\.size.cells).max().map { (page, $0) } }
+            .max { $0.1 < $1.1 }?.0
+        guard let best else { return false }
+        if lastPage != best.id { withAnimation(.snappy(duration: 0.3)) { lastPage = best.id } }
+        return true
     }
 
     /// Moves by `step` pages, stopping at either end.
     func turnPage(by step: Int) {
         let pages = pages
-        guard let index = pages.firstIndex(of: page), pages.indices.contains(index + step) else { return }
-        show(pages[index + step])
+        guard let index = pages.firstIndex(where: { $0.id == page.id }), pages.indices.contains(index + step) else { return }
+        show(pages[index + step].id)
+    }
+
+    /// Height of a grid of this many rows.
+    static func gridHeight(rows: Int) -> CGFloat {
+        CGFloat(rows) * rowHeight + CGFloat(max(0, rows - 1)) * gap
     }
 
     /// Visible size of the island body. Every page gets the same height, so
     /// turning one never pulls the island out from under the pointer.
     var size: CGSize {
         if isExpanded {
-            let rows = (settings.showPet ? [56.0] : []) + (settings.showMusic ? [48] : []) + (settings.showTimer ? [28] : [])
-                + (agenda != nil ? [Self.agendaHeight] : [])
-            let separators = Double(max(0, rows.count - 1)) * 29
-            let now = rows.isEmpty ? 8 : rows.reduce(0, +) + separators + 33
-            let clock = settings.showClock ? 165.0 : 0
-            let planner = settings.showTasks || settings.showMeetings || settings.showNotes || pages.contains(.agents) ? Self.plannerHeight : 0
-            return CGSize(width: 420, height: notch.height + max(now, clock, planner) + (pages.count > 1 ? Self.dotsHeight : 0))
+            let pages = pages
+            let rows = max(1, pages.map { $0.placements.map { $0.row + $0.size.rows }.max() ?? 0 }.max() ?? 1)
+            return CGSize(width: Self.expandedWidth,
+                          height: notch.height + 4 + Self.gridHeight(rows: rows) + 8 + (pages.count > 1 ? Self.dotsHeight : 0))
         }
         if activity == nil { return CGSize(width: notch.width, height: notch.height) }
         return settings.activityBelowNotch

@@ -163,7 +163,7 @@ struct IslandAgentsPage: View {
     }
 }
 
-private struct SessionRow: View {
+struct SessionRow: View {
     let session: AgentMonitor.Session
 
     var body: some View {
@@ -213,7 +213,7 @@ private struct SessionRow: View {
 }
 
 /// One agent's two limits, small.
-private struct LimitsCard: View {
+struct LimitsCard: View {
     let agent: AgentKind
     let limits: AgentMonitor.Limits?
 

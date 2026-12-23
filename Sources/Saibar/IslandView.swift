@@ -188,41 +188,15 @@ private struct ExpandedView: View {
     }
 }
 
-/// Dana and the agents, music, and the timer.
-struct NowPage: View {
-    let model: IslandModel
-
-    var body: some View {
-        VStack(spacing: 14) {
-            if model.settings.showPet {
-                AgentRow(model: model)
-                if model.settings.showMusic || model.settings.showTimer || model.agenda != nil { separator }
-            }
-            if model.settings.showMusic {
-                MusicRow(music: model.music)
-                if model.settings.showTimer || model.agenda != nil { separator }
-            }
-            if model.settings.showTimer {
-                TimerRow(timer: model.timer, presets: model.settings.timerPresets)
-                if model.agenda != nil { separator }
-            }
-            AgendaRow(model: model)
-        }
-    }
-
-    private var separator: some View {
-        Divider().overlay(.white.opacity(0.15))
-    }
-}
-
 /// Dana, what the agents are doing, and the limits.
-private struct AgentRow: View {
+struct AgentRow: View {
     let model: IslandModel
+    var showsLimits = true
 
     var body: some View {
         HStack(spacing: 12) {
             if model.settings.petInIsland {
-                DanaView(activity: model.agents.activity, supply: model.agents.supply, size: 56, look: model.danaLook)
+                DanaView(activity: model.agents.activity, supply: model.agents.supply, size: 50, look: model.danaLook)
             } else {
                 Image(systemName: "fossil.shell").font(.system(size: 20)).foregroundStyle(.white.opacity(0.5)).frame(width: 48)
             }
@@ -238,26 +212,28 @@ private struct AgentRow: View {
             }
             .lineLimit(1)
             Spacer(minLength: 4)
-            VStack(spacing: 6) {
-                let usage = model.agents.usage.prefix(2)
-                if usage.isEmpty {
-                    LimitBar(title: "5h", window: nil)
-                    LimitBar(title: "Week", window: nil)
+            if showsLimits {
+                VStack(spacing: 6) {
+                    let usage = model.agents.usage.prefix(2)
+                    if usage.isEmpty {
+                        LimitBar(title: "5h", window: nil)
+                        LimitBar(title: "Week", window: nil)
+                    }
+                    ForEach(usage) { LimitBar($0) }
                 }
-                ForEach(usage) { LimitBar($0) }
+                .frame(width: 112)
             }
-            .frame(width: 112)
             IconButton(symbol: model.settings.petInIsland ? "arrow.down.forward" : "arrow.up.backward",
                        label: model.settings.petInIsland ? "Let Dana out" : "Call Dana in") {
                 model.settings.petInIsland.toggle()
             }
         }
-        .frame(height: 56)
+        .frame(maxHeight: .infinity)
     }
 }
 
 /// Song cover cropped to a square, or a music note when there is none.
-private struct ArtworkView: View {
+struct ArtworkView: View {
     let image: NSImage?
     let size: CGFloat
     let radius: CGFloat
@@ -277,12 +253,14 @@ private struct ArtworkView: View {
     }
 }
 
-private struct MusicRow: View {
+struct MusicRow: View {
     let music: MusicController
+    var showsCover = true
+    var showsControls = true
 
     var body: some View {
         HStack(spacing: 12) {
-            ArtworkView(image: music.artwork, size: 48, radius: 9)
+            if showsCover { ArtworkView(image: music.artwork, size: 42, radius: 8) }
             if let track = music.nowPlaying {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(track.title).font(.system(size: 13, weight: .semibold))
@@ -291,10 +269,7 @@ private struct MusicRow: View {
                 }
                 .lineLimit(1)
                 Spacer(minLength: 8)
-                IconButton(symbol: "backward.fill", label: "Previous") { music.send(.previous) }
-                IconButton(symbol: track.isPlaying ? "pause.fill" : "play.fill",
-                           label: track.isPlaying ? "Pause" : "Play") { music.send(.playPause) }
-                IconButton(symbol: "forward.fill", label: "Next") { music.send(.next) }
+                if showsControls { MusicControls(music: music, track: track) }
             } else {
                 Text("Nothing playing").font(.system(size: 13)).foregroundStyle(.white.opacity(0.6))
                 Spacer()
@@ -303,7 +278,22 @@ private struct MusicRow: View {
     }
 }
 
-private struct TimerRow: View {
+/// Previous, play or pause, and next.
+struct MusicControls: View {
+    let music: MusicController
+    let track: MusicController.NowPlaying
+
+    var body: some View {
+        HStack(spacing: 0) {
+            IconButton(symbol: "backward.fill", label: "Previous") { music.send(.previous) }
+            IconButton(symbol: track.isPlaying ? "pause.fill" : "play.fill",
+                       label: track.isPlaying ? "Pause" : "Play") { music.send(.playPause) }
+            IconButton(symbol: "forward.fill", label: "Next") { music.send(.next) }
+        }
+    }
+}
+
+struct TimerRow: View {
     let timer: CountdownTimer
     let presets: [Int]
 
@@ -343,7 +333,7 @@ private struct TimerRow: View {
     }
 }
 
-private struct IconButton: View {
+struct IconButton: View {
     let symbol: String
     let label: String
     let action: () -> Void

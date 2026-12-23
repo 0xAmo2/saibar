@@ -33,15 +33,23 @@ Native Swift, with no third-party libraries.
   Outlook calendars added there, with a Join button for Zoom, Meet, Teams and Webex
   calls. The closed island reminds you a few minutes before
 - **Notes:** press Control-Option-N in any app to write down an idea; Return saves it
-- **Clock and prayer times:** a second page with the time, the Hijri date, today's
+- **Clock and prayer times:** the time, the Hijri date, today's
   prayers and a countdown to the next one, using the official method for each of
   eight Gulf cities, with an optional alert at prayer time
 - **Updates:** checks this repository's releases once a day and installs new
   versions with one click
 - **Settings:** a game-style window with Dana's room, the shop and a page for each feature
 
-Swipe sideways with two fingers to change page, or click the dots. Pages:
-Now, Tasks, Meetings, Notes and Clock; turn any of them off in Settings.
+Swipe sideways with two fingers to change page, or click the dots.
+
+**Make the island yours.** In Settings → Island, every page is built from blocks:
+Dana, agent limits, conversations, music, timer, battery, today, meetings, tasks,
+notes, clock and prayer times. Drag blocks from the library onto the island,
+drag them around to move them, or drop one on another page's tab. Click a block
+to pick its size (small, wide, tall, large or a full page) and its options, like
+hiding the song cover or showing all five prayers. Add pages from a template,
+rename, hide, reorder, duplicate or delete them, and go back to the usual layout
+at any time.
 
 ![The clock and prayer times page](docs/clock.png)
 
@@ -131,8 +139,10 @@ Everything is in `Sources/Saibar`:
 |---|---|
 | `IslandController.swift` | Window over the notch and hover detection |
 | `IslandModel.swift` | Island size and what it shows |
-| `IslandView.swift` | Shape, animation and the first page |
-| `IslandPages.swift` | Pages, dots, swiping and the clock page |
+| `IslandView.swift` | Shape, animation, and the rows used by blocks |
+| `IslandLayout.swift` | The pages and blocks you build, and fitting blocks on the 4 by 4 grid |
+| `IslandPages.swift`, `BlockViews.swift` | Pages, dots, swiping, and how each block looks at each size |
+| `IslandEditor.swift` | Settings → Island, where pages are built |
 | `PrayerTimes.swift` | Cities and prayer time calculation |
 | `AppSettings.swift`, `SettingsView.swift` | Saved settings and their window |
 | `MusicController.swift`, `YouTubeArtwork.swift` | Now playing and song covers |
@@ -148,9 +158,9 @@ Everything is in `Sources/Saibar`:
 ### Adding a feature
 
 1. Put its logic in a new `@Observable` class, like `CountdownTimer`, and add it to `IslandModel`.
-2. Give it a page: add a case to `IslandPage`, include it in `IslandModel.pages`, and
-   add its view to `PagesView`. For a row on the first page instead, add it to
-   `NowPage` and its height to `IslandModel.size`.
+2. Make it a block: add a case to `BlockKind` in `IslandLayout.swift` with its name,
+   sizes and options, say when it has something to show in `IslandModel.isAvailable`,
+   and draw it in `BlockView`. It then shows up in the library in Settings → Island.
 3. To show it beside the closed notch, add a case to `IslandModel.Activity` and `CompactView`.
 4. Add its settings to `AppSettings`, and a page for it in `SettingsView.swift`
    by adding a case to `SettingsPage`.

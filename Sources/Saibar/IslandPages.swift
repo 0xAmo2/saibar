@@ -1,13 +1,5 @@
 import SwiftUI
 
-/// A page of the open island. To add one: add a case here, include it in
-/// `IslandModel.pages`, and add its view to the switch in `PagesView`.
-enum IslandPage: String, CaseIterable, Identifiable {
-    case now = "Now", agents = "Agents", tasks = "Tasks", meetings = "Meetings", notes = "Notes", clock = "Clock and prayer times"
-
-    var id: Self { self }
-}
-
 /// Turns trackpad and mouse scrolling into page turns: one per swipe.
 struct PageSwipe {
     private var travel = CGSize.zero
@@ -40,124 +32,99 @@ struct PagesView: View {
     let width: CGFloat
 
     var body: some View {
-        let index = model.pages.firstIndex(of: model.page) ?? 0
+        let pages = model.pages
+        let current = model.page
+        let index = pages.firstIndex { $0.id == current.id } ?? 0
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                ForEach(model.pages) { page in
-                    Group {
-                        switch page {
-                        case .now: NowPage(model: model)
-                        case .agents: IslandAgentsPage(model: model)
-                        case .tasks: TasksPage(model: model)
-                        case .meetings: MeetingsPage(model: model)
-                        case .notes: NotesPage(model: model)
-                        case .clock: ClockPage(settings: model.settings)
-                        }
-                    }
-                    .padding(.horizontal, 22)
-                    .frame(width: width)
-                    .frame(maxHeight: .infinity)
-                    .opacity(page == model.page ? 1 : 0)
-                    .allowsHitTesting(page == model.page)
-                    .accessibilityHidden(page != model.page)
+                ForEach(pages) { page in
+                    let isCurrent = page.id == current.id
+                    PageView(model: model, page: page)
+                        .padding(.horizontal, 22)
+                        .padding(.top, 4)
+                        .frame(width: width)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .opacity(isCurrent ? 1 : 0)
+                        .allowsHitTesting(isCurrent)
+                        .accessibilityHidden(!isCurrent)
                 }
             }
             .offset(x: -CGFloat(index) * width)
             .frame(width: width, alignment: .leading)
             .clipped()
-            if model.pages.count > 1 { dots }
+            if pages.count > 1 { PageDots(model: model, pages: pages, current: current.id) }
         }
     }
+}
 
-    private var dots: some View {
+private struct PageDots: View {
+    let model: IslandModel
+    let pages: [IslandModel.ShownPage]
+    let current: UUID
+
+    var body: some View {
         HStack(spacing: 0) {
-            ForEach(model.pages) { page in
-                Button { model.show(page) } label: {
+            ForEach(pages) { page in
+                let isCurrent = page.id == current
+                Button { model.show(page.id) } label: {
                     Circle()
-                        .fill(.white.opacity(page == model.page ? 0.95 : 0.3))
+                        .fill(Color.white.opacity(isCurrent ? 0.95 : 0.3))
                         .frame(width: 6, height: 6)
                         .frame(width: 16, height: IslandModel.dotsHeight)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(page.rawValue)
-                .accessibilityAddTraits(page == model.page ? .isSelected : [])
+                .accessibilityLabel(page.name)
+                .accessibilityAddTraits(isCurrent ? .isSelected : [])
             }
         }
     }
 }
 
-/// The time, the Hijri date, and today's prayers.
-private struct ClockPage: View {
-    let settings: AppSettings
-    private static let accent = Color(red: 0.45, green: 0.86, blue: 0.82)
+/// One page: its blocks on the grid, or a hint when it has none.
+struct PageView: View {
+    let model: IslandModel
+    let page: IslandModel.ShownPage
 
     var body: some View {
-        let city = PrayerCity.named(settings.prayerCity)
-        let method = city.method
-        TimelineView(.everyMinute) { context in
-            let now = context.date
-            let next = PrayerTimes.next(after: now, city: city, method: method)
-            // After Isha this is tomorrow's list, so the next prayer is in it.
-            let times = PrayerTimes(on: next?.time ?? now, city: city, method: method).times
-            VStack(spacing: 18) {
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(now, format: .dateTime.hour().minute())
-                            .font(.system(size: 38, weight: .medium, design: .rounded).monospacedDigit())
-                        Text(hijri(now, in: city.zone)).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-                    }
-                    Spacer()
-                    if let next {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("\(next.prayer.rawValue) in").font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-                            Text(countdown(from: now, to: next.time))
-                                .font(.system(size: 22, weight: .semibold, design: .rounded).monospacedDigit())
-                                .foregroundStyle(Self.accent)
-                            Text(city.name).font(.system(size: 12)).foregroundStyle(.white.opacity(0.6))
-                        }
-                    }
-                }
-                HStack(spacing: 4) {
-                    ForEach(Prayer.allCases) { prayer in
-                        column(prayer, time: times[prayer], zone: city.zone, isNext: prayer == next?.prayer)
-                    }
-                }
+        if page.blocks.isEmpty {
+            Text("Nothing to show. Add blocks in Settings → Island.")
+                .font(.system(size: 12)).foregroundStyle(PlannerStyle.faint)
+                .frame(maxWidth: .infinity).frame(height: IslandModel.rowHeight)
+        } else {
+            BlockGrid(blocks: page.blocks, placements: page.placements) { block in
+                BlockView(model: model, block: block)
             }
         }
     }
+}
 
-    private func column(_ prayer: Prayer, time: Date?, zone: TimeZone, isNext: Bool) -> some View {
-        VStack(spacing: 3) {
-            Text(prayer.arabic).font(.system(size: 12, weight: .medium))
-            Text(time.map { clock($0, zone) } ?? "–").font(.system(size: 14, weight: .semibold).monospacedDigit())
-            Text(prayer.rawValue).font(.system(size: 10)).opacity(0.7)
+/// Lays blocks out on the page grid: four columns, rows of `rowHeight`.
+struct BlockGrid<Content: View>: View {
+    let blocks: [Block]
+    let placements: [Placement]
+    var width: CGFloat = IslandModel.pageWidth
+    @ViewBuilder let content: (Block) -> Content
+
+    var body: some View {
+        let rows = placements.map { $0.row + $0.size.rows }.max() ?? 0
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(zip(blocks, placements)), id: \.0.id) { block, place in
+                let frame = Self.frame(of: place, width: width)
+                content(block)
+                    .frame(width: frame.width, height: frame.height)
+                    .offset(x: frame.minX, y: frame.minY)
+            }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.8)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .foregroundStyle(isNext ? Color.black : .white.opacity(prayer == .sunrise ? 0.5 : 1))
-        .background(isNext ? Self.accent : .white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(prayer.rawValue), \(time.map { clock($0, zone) } ?? "unknown")")
+        .frame(width: width, height: IslandModel.gridHeight(rows: rows), alignment: .topLeading)
     }
 
-    private func clock(_ time: Date, _ zone: TimeZone) -> String {
-        var format = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()
-        format.timeZone = zone
-        return time.formatted(format)
-    }
-
-    private func countdown(from now: Date, to time: Date) -> String {
-        let minutes = Int((time.timeIntervalSince(now) / 60).rounded(.up))
-        return minutes < 60 ? "\(minutes)m" : "\(minutes / 60)h \(minutes % 60)m"
-    }
-
-    private func hijri(_ date: Date, in zone: TimeZone) -> String {
-        var format = Date.FormatStyle.dateTime.day().month(.wide).year()
-        format.calendar = Calendar(identifier: .islamicUmmAlQura)
-        format.timeZone = zone
-        return date.formatted(format)
+    /// Where a placement sits in a grid this wide.
+    static func frame(of place: Placement, width: CGFloat) -> CGRect {
+        let column = (width - IslandModel.gap * 3) / 4
+        let x = CGFloat(place.column) * (column + IslandModel.gap)
+        let y = CGFloat(place.row) * (IslandModel.rowHeight + IslandModel.gap)
+        let w = CGFloat(place.size.columns) * column + CGFloat(place.size.columns - 1) * IslandModel.gap
+        return CGRect(x: x, y: y, width: w, height: IslandModel.gridHeight(rows: place.size.rows))
     }
 }

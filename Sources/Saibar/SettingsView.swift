@@ -5,7 +5,7 @@ import SwiftUI
 /// art/icons, then its view to the switch in `SettingsView`.
 enum SettingsPage: String, CaseIterable, Identifiable {
     case home = "Home", shop = "Shop"
-    case music = "Music", timer = "Timer", battery = "Battery", planner = "Planner", prayer = "Prayer", agents = "AI Agents", updates = "Updates", general = "General"
+    case island = "Island", music = "Music", timer = "Timer", battery = "Battery", planner = "Planner", prayer = "Prayer", agents = "AI Agents", updates = "Updates", general = "General"
 
     var id: Self { self }
 
@@ -72,7 +72,7 @@ struct SettingsView: View {
                 .id(navigation.page)
             }
         }
-        .frame(width: 960, height: 660)
+        .frame(width: 1060, height: 680)
         .background(Theme.window)
         .foregroundStyle(Theme.ink)
         .tint(Theme.lagoon)
@@ -94,21 +94,29 @@ struct SettingsView: View {
     private var rail: some View {
         VStack(spacing: 2) {
             ForEach(SettingsPage.allCases) { page in
-                if page == .home || page == .music {
+                if page == .home || page == .island {
                     Text(page.isPlay ? "PLAY" : "OPTIONS")
                         .font(.system(size: 9.5, weight: .semibold)).kerning(1)
                         .foregroundStyle(Theme.soft.opacity(0.6))
-                        .padding(.top, page.isPlay ? 8 : 10).padding(.bottom, 2)
+                        .padding(.top, page.isPlay ? 4 : 6).padding(.bottom, 1)
                 }
                 Button { navigation.page = page } label: {
                     VStack(spacing: 3) {
-                        ArtIcon(name: page.icon, size: 30)
+                        ArtIcon(name: page.icon, size: 27)
                             .opacity(navigation.page == page ? 1 : 0.8)
                             .shadow(color: navigation.page == page ? Theme.lagoon.opacity(0.45) : .clear, radius: 8)
+                            .overlay(alignment: .topTrailing) {
+                                if page == .island {
+                                    Text("NEW").font(.system(size: 7, weight: .heavy)).foregroundStyle(Color(red: 0.02, green: 0.19, blue: 0.2))
+                                        .padding(.horizontal, 3).padding(.vertical, 1)
+                                        .background(Theme.lagoon, in: Capsule())
+                                        .offset(x: 12, y: -3)
+                                }
+                            }
                         Text(page.rawValue).font(.system(size: 11, weight: .medium))
                             .foregroundStyle(navigation.page == page ? Theme.ink : Theme.soft)
                     }
-                    .frame(width: 76).padding(.vertical, 3)
+                    .frame(width: 76).padding(.vertical, 2)
                     .background(navigation.page == page ? Color.white.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 12))
                     .contentShape(Rectangle())
                 }
@@ -119,7 +127,7 @@ struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 8)
-        .padding(.top, 22) // room for the window buttons
+        .padding(.top, 20) // room for the window buttons
         .frame(width: 92)
         .frame(maxHeight: .infinity)
         .background(Theme.rail)
@@ -129,6 +137,7 @@ struct SettingsView: View {
         switch navigation.page {
         case .home: HomePage(model: model, navigation: navigation)
         case .shop: ShopPage(model: model, navigation: navigation, showToast: showToast)
+        case .island: IslandEditor(settings: settings, model: model)
         case .music: MusicPage(settings: settings)
         case .timer: TimerPage(settings: settings)
         case .battery: BatteryPage(settings: settings)
@@ -242,7 +251,7 @@ private struct Meter: View {
     }
 }
 
-private struct PageHeader: View {
+struct PageHeader: View {
     let title: String
     let subtitle: String
 
@@ -256,7 +265,7 @@ private struct PageHeader: View {
     }
 }
 
-private struct Card<Content: View>: View {
+struct Card<Content: View>: View {
     var title: String?
     @ViewBuilder let content: Content
 
@@ -318,7 +327,7 @@ private struct GameSwitch: ToggleStyle {
     }
 }
 
-private struct Switch: View {
+struct Switch: View {
     @Binding var isOn: Bool
 
     var body: some View {
@@ -327,7 +336,7 @@ private struct Switch: View {
 }
 
 /// A row of choices, one picked.
-private struct Segments<Value: Hashable>: View {
+struct Segments<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [(String, Value)]
 
@@ -354,7 +363,7 @@ private struct Segments<Value: Hashable>: View {
     }
 }
 
-private struct GameButton: ButtonStyle {
+struct GameButton: ButtonStyle {
     enum Kind { case lagoon, gold, plain, danger, quiet }
     var kind = Kind.plain
 
@@ -748,10 +757,10 @@ private struct PlannerPage: View {
         let meetings = model.meetings
         VStack(alignment: .leading, spacing: 10) {
             PageHeader(title: "Planner", subtitle: "Tasks, meetings and notes in the island.")
-            OptionRow(icon: "check", title: "Tasks page", detail: "Add a task and press Return. Kept on this Mac; finished ones clear at midnight.") {
+            OptionRow(icon: "check", title: "Tasks", detail: "Add a task and press Return. Kept on this Mac; finished ones clear at midnight. Place it in Settings → Island.") {
                 Switch(isOn: $settings.showTasks)
             }
-            OptionRow(icon: "planner", title: "Meetings page", detail: meetingDetail(meetings.access)) {
+            OptionRow(icon: "planner", title: "Meetings", detail: meetingDetail(meetings.access)) {
                 HStack(spacing: 10) {
                     if settings.showMeetings && meetings.access != .granted {
                         Button(meetings.access == .denied ? "Open Settings" : "Allow") { meetings.requestAccess() }
@@ -796,7 +805,7 @@ private struct PlannerPage: View {
                     }
                 }
             }
-            OptionRow(icon: "note", title: "Notes page", detail: "Quick ideas, kept on this Mac. Hover a note to copy it or make it a task.") {
+            OptionRow(icon: "note", title: "Notes", detail: "Quick ideas, kept on this Mac. Hover a note to copy it or make it a task.") {
                 Switch(isOn: $settings.showNotes)
             }
             if settings.showNotes {
@@ -829,7 +838,7 @@ private struct PrayerPage: View {
                 }
                 .labelsHidden().frame(width: 150)
             }
-            OptionRow(icon: "clock", title: "Show the clock page", detail: "Swipe to it with two fingers in the open island.") { Switch(isOn: $settings.showClock) }
+            OptionRow(icon: "clock", title: "Clock and prayer blocks", detail: "The time and today’s prayers in the island. Place them in Settings → Island.") { Switch(isOn: $settings.showClock) }
             OptionRow(icon: "bell", title: "Prayer alert", detail: "A note on the island when it’s time to pray.") { Switch(isOn: $settings.prayerAlert) }
             Card {
                 TimelineView(.everyMinute) { context in

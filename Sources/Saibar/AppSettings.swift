@@ -8,6 +8,9 @@ import Observation
 final class AppSettings {
     static let defaultPresets = [1, 5, 10, 25]
 
+    /// The island's pages and their blocks.
+    var layout: IslandLayout { didSet { save(try? JSONEncoder().encode(layout), "islandLayout") } }
+
     // Music
     var showMusic: Bool { didSet { save(showMusic, "showMusic") } }
     var musicBesideNotch: Bool { didSet { save(musicBesideNotch, "musicBesideNotch") } }
@@ -68,6 +71,7 @@ final class AppSettings {
         findArtwork = load("findArtwork", true)
         showTimer = load("showTimer", true)
         timerBesideNotch = load("timerBesideNotch", true)
+        layout = (defaults.data(forKey: "islandLayout")).flatMap { try? JSONDecoder().decode(IslandLayout.self, from: $0) } ?? .usual
         let presets = load("timerPresets", Self.defaultPresets)
         timerPresets = presets.count == Self.defaultPresets.count ? presets : Self.defaultPresets
         timerSound = load("timerSound", "Glass")
@@ -95,6 +99,7 @@ final class AppSettings {
     }
 
     func reset() {
+        layout = .usual
         showMusic = true
         musicBesideNotch = true
         findArtwork = true
