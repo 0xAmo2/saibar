@@ -480,9 +480,9 @@ private struct UndoBar: View {
     }
 }
 
-// MARK: - First page
+// MARK: - Today
 
-/// One line on the first page: the next meeting today, and what's left to do.
+/// The Today block: the next meeting today, and what's left to do.
 struct AgendaRow: View {
     let model: IslandModel
 

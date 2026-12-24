@@ -34,7 +34,7 @@ final class IslandModel {
     static let wingWidth: CGFloat = 40
     static let dropHeight: CGFloat = 24
     static let dotsHeight: CGFloat = 14
-    /// Height of the "up next" row on the first page.
+    /// Height of the Today block's line.
     static let agendaHeight: CGFloat = 22
     /// A row of the page grid, and the space between blocks.
     static let rowHeight: CGFloat = 54
@@ -252,7 +252,7 @@ final class IslandModel {
         return wait <= Double(settings.meetingReminder * 60) && wait > -300 ? next : nil
     }
 
-    /// The first page's line: the next meeting today, and the first task.
+    /// The Today block: the next meeting today, and the first task.
     var agenda: (meeting: Meeting?, task: TaskItem?, open: Int)? {
         let meeting = settings.showMeetings ? meetings.next(after: minute).flatMap {
             Calendar.current.isDate($0.start, inSameDayAs: minute) || $0.start < minute ? $0 : nil
@@ -356,7 +356,7 @@ final class IslandModel {
         CGFloat(rows) * rowHeight + CGFloat(max(0, rows - 1)) * gap
     }
 
-    /// Visible size of the island body. Every page gets the same height, so
+    /// Visible size of the island body. Every page gets the height of the tallest, so
     /// turning one never pulls the island out from under the pointer.
     var size: CGSize {
         if isExpanded {

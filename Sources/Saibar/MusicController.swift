@@ -77,6 +77,12 @@ final class MusicController {
         try? process.run()
     }
 
+    /// Shows this track instead of what's playing, for previews and tests.
+    func use(_ track: NowPlaying?) {
+        stopWatching()
+        nowPlaying = track
+    }
+
     private func updateArtwork(previous: NowPlaying?) {
         let track = nowPlaying
         // The app's own cover: Spotify, Music, Anghami and most others give one.

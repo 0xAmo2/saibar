@@ -831,7 +831,7 @@ private struct PrayerPage: View {
     var body: some View {
         let city = PrayerCity.named(settings.prayerCity)
         VStack(alignment: .leading, spacing: 10) {
-            PageHeader(title: "Prayer", subtitle: "The clock page and the next prayer.")
+            PageHeader(title: "Prayer", subtitle: "Prayer times in the island, and the alert.")
             OptionRow(icon: "pin", title: "City", detail: "Official times for \(city.country), worked out on your Mac.") {
                 Picker("City", selection: $settings.prayerCity) {
                     ForEach(PrayerCity.all) { Text($0.name).tag($0.name) }

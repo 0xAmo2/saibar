@@ -8,6 +8,7 @@ struct BlockView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: block.size == .full ? .top : .center)
+            .clipped()
             .padding(.horizontal, hasCard ? 10 : 0)
             .padding(.vertical, hasCard ? 6 : 0)
             .background(hasCard ? Color.white.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 12))
@@ -148,14 +149,14 @@ private struct MusicBlock: View {
             }
         case .tall, .large:
             let wide = block.size == .large
-            let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 6))
+            let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 4))
             layout {
-                if block.isOn("cover") { ArtworkView(image: music.artwork, size: wide ? 96 : 60, radius: 12) }
-                VStack(alignment: wide ? .leading : .center, spacing: 3) {
+                if block.isOn("cover") { ArtworkView(image: music.artwork, size: wide ? 96 : 38, radius: wide ? 12 : 8) }
+                VStack(alignment: wide ? .leading : .center, spacing: wide ? 3 : 1) {
                     if let track = music.nowPlaying {
-                        Text(track.title).font(.system(size: 13, weight: .semibold))
-                        Text(track.artist.isEmpty ? track.app : track.artist).font(.system(size: 11.5)).foregroundStyle(PlannerStyle.soft)
-                        if block.isOn("controls") { MusicControls(music: music, track: track).padding(.top, 4) }
+                        Text(track.title).font(.system(size: wide ? 13 : 12, weight: .semibold))
+                        Text(track.artist.isEmpty ? track.app : track.artist).font(.system(size: wide ? 11.5 : 10.5)).foregroundStyle(PlannerStyle.soft)
+                        if block.isOn("controls") { MusicControls(music: music, track: track).padding(.top, wide ? 4 : 0).frame(height: wide ? nil : 24) }
                     } else {
                         Text("Nothing playing").font(.system(size: 12)).foregroundStyle(PlannerStyle.soft)
                     }
